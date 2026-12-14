@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Banner Tactics — a turn-based tactics campaign</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #17251c;
+    font-family: Georgia, 'Times New Roman', serif; color: #f3ead2; }
+  #wrap { position: fixed; inset: 0; display: grid; place-items: center;
+    background: radial-gradient(1200px 700px at 50% 30%, #2c4a33, #17251c 70%); }
+  #stage { width: 1280px; height: 800px; position: relative; flex: none;
+    transform-origin: center center; border-radius: 14px; overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0,0,0,.55); background: #22392a; }
+  /* ---- top bar: chapter + initiative turn order ---- */
+  #topbar { height: 92px; padding: 10px 18px 8px; display: flex; flex-direction: column; gap: 6px;
+    background: linear-gradient(#31492f, #263c28); border-bottom: 3px solid #c8a24a; }
+  #toprow { display: flex; align-items: baseline; gap: 16px; }
+  #chapter { font-size: 24px; font-weight: bold; letter-spacing: .4px; color: #ffe9a8; }
+  #objective { font-size: 15px; font-style: italic; color: #d8e4c4; }
+  #round { margin-left: auto; font-size: 17px; color: #ffe9a8; white-space: nowrap; }
+  #order { display: flex; align-items: center; gap: 4px; }
+  #order .lbl { font-size: 12px; letter-spacing: 2px; color: #b9cfa4; margin-right: 2px; }
+  .chip { display: flex; align-items: center; gap: 4px; padding: 2px 7px 2px 3px; border-radius: 999px;
+    background: rgba(0,0,0,.28); border: 2px solid transparent; font-size: 12.5px; white-space: nowrap; }
+  .chip .dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: bold; font-size: 11.5px; color: #fff; border: 2px solid rgba(255,255,255,.75); }
+  .chip.p .dot { background: #1f7a8c; } .chip.e .dot { background: #b23a2e; }
+  .chip.done { opacity: .38; }
+  .chip.active { border-color: #ffd75e; background: rgba(255,215,94,.18);
+    box-shadow: 0 0 0 2px rgba(255,215,94,.35), 0 0 14px rgba(255,215,94,.45); }
+  .chip .hp { font-size: 10.5px; color: #cfe3b8; }
+  /* ---- main row ---- */
+  #main { display: flex; height: 708px; }
+  #boardwrap { padding: 14px 6px 14px 18px; }
+  #board { display: block; border: 3px solid #c8a24a; border-radius: 8px; cursor: pointer;
+    box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  #hint { height: 44px; padding: 8px 4px 0; font-size: 16px; color: #e8dcbb; }
+  #hint b { color: #ffd75e; }
+  /* ---- side panel ---- */
+  #side { width: 438px; padding: 14px 18px 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: linear-gradient(#fdf6dd, #f3e5bd); color: #3a2f1a; border-radius: 10px;
+    border: 2px solid #c8a24a; padding: 12px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+  #unitcard h2 { font-size: 24px; display: flex; align-items: baseline; gap: 10px; }
+  #unitcard h2 .cls { font-size: 15px; color: #7a5c1e; font-style: italic; }
+  #unitcard h2 .side { margin-left: auto; font-size: 13px; letter-spacing: 1px; }
+  #unitcard .blurb { font-size: 14px; font-style: italic; color: #6b5836; margin: 2px 0 8px; }
+  .hpbar { height: 14px; background: #d8c69a; border-radius: 7px; overflow: hidden; border: 1px solid #a98d4f; }
+  .hpbar i { display: block; height: 100%; background: linear-gradient(#7ec850, #4c9a34); }
+  .hpbar.low i { background: linear-gradient(#e8a13a, #c46a1e); }
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 9px; text-align: center; }
+  .stats div { background: rgba(122,92,30,.10); border-radius: 7px; padding: 5px 0 4px; }
+  .stats b { display: block; font-size: 19px; }
+  .stats span { font-size: 11px; letter-spacing: 1px; color: #7a5c1e; }
+  #terrainline { margin-top: 8px; font-size: 14px; }
+  #terrainline b { color: #7a5c1e; }
+  #forecast { min-height: 118px; }
+  #forecast h3 { font-size: 15px; letter-spacing: 2px; color: #7a5c1e; margin-bottom: 6px; }
+  #forecast .row { display: flex; justify-content: space-between; font-size: 16px; padding: 2px 0; }
+  #forecast .big { font-size: 20px; font-weight: bold; }
+  #forecast .dim { color: #8a744a; font-style: italic; font-size: 15px; }
+  .btnrow { display: flex; gap: 8px; }
+  button { font-family: inherit; cursor: pointer; border-radius: 9px; border: 2px solid #8a6d2f;
+    background: linear-gradient(#ffe9a8, #e8c96a); color: #4a380f; font-weight: bold; }
+  button:hover { filter: brightness(1.06); }
+  button:disabled { opacity: .45; cursor: default; }
+  .abtn { flex: 1; font-size: 17px; padding: 10px 0; }
+  .tbtn { font-size: 14px; padding: 7px 12px; background: linear-gradient(#fdf6dd, #ecdcb2); }
+  #log { flex: 1; overflow: hidden; font-size: 14.5px; line-height: 1.45; }
+  #log h3 { font-size: 13px; letter-spacing: 2px; color: #7a5c1e; margin-bottom: 5px; }
+  #log p { padding: 1.5px 0; border-bottom: 1px dotted rgba(122,92,30,.35); }
+  #log .good { color: #2e6b1e; } #log .bad { color: #a02c1e; }
+  /* ---- overlays ---- */
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; z-index: 5;
+    background: linear-gradient(rgba(18,32,22,.55), rgba(18,32,22,.78)); }
+  .hidden { display: none !important; }
+  .panel { text-align: center; max-width: 860px; padding: 30px 44px; border-radius: 16px;
+    background: linear-gradient(#fdf6dd, #f0dfb2); color: #3a2f1a; border: 3px solid #c8a24a;
+    box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  .panel h1 { font-size: 58px; letter-spacing: 1px; color: #5c4212; line-height: 1.05; }
+  .panel h2 { font-size: 40px; color: #5c4212; }
+  .panel .sub { font-size: 18px; font-style: italic; color: #6b5836; margin: 12px 0 4px; line-height: 1.5; }
+  .banner { font-size: 30px; letter-spacing: 14px; color: #b23a2e; margin-bottom: 4px; }
+  .classes { display: flex; gap: 10px; justify-content: center; margin: 18px 0 6px; }
+  .classcard { width: 138px; padding: 10px 8px; border-radius: 10px; background: rgba(122,92,30,.10);
+    border: 1.5px solid #c8a24a; font-size: 13.5px; line-height: 1.4; }
+  .classcard .dot { width: 38px; height: 38px; margin: 0 auto 5px; border-radius: 50%;
+    display: grid; place-items: center; color: #fff; font-weight: bold; font-size: 18px;
+    background: #1f7a8c; border: 2.5px solid #fff; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
+  .classcard b { display: block; font-size: 16px; }
+  .bigbtn { font-size: 24px; padding: 13px 46px; margin-top: 16px; border-radius: 12px; }
+  .how { margin-top: 14px; font-size: 15px; color: #6b5836; line-height: 1.65; }
+  .how b { color: #5c4212; }
+  .vstats { display: flex; gap: 12px; justify-content: center; margin: 16px 0 4px; }
+  .vstats div { background: rgba(122,92,30,.12); border-radius: 10px; padding: 10px 20px; }
+  .vstats b { display: block; font-size: 28px; color: #5c4212; }
+  .vstats span { font-size: 12px; letter-spacing: 1.5px; color: #7a5c1e; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div id="topbar">
+    <div id="toprow">
+      <div id="chapter">Paper Banner Tactics</div>
+      <div id="objective"></div>
+      <div id="round"></div>
+    </div>
+    <div id="order"><span class="lbl">TURN ORDER</span></div>
+  </div>
+  <div id="main">
+    <div id="boardwrap">
+      <canvas id="board" width="768" height="576"
+        aria-label="Paper Banner Tactics battlefield grid"></canvas>
+      <div id="hint"></div>
+    </div>
+    <div id="side">
+      <div class="card" id="unitcard"></div>
+      <div class="card" id="forecast"></div>
+      <div class="btnrow">
+        <button class="abtn" id="btn-wait">Wait (Space)</button>
+        <button class="abtn" id="btn-undo">Undo move (Esc)</button>
+      </div>
+      <div class="card" id="log"><h3>BATTLE LOG</h3><div id="logbody"></div></div>
+      <div class="btnrow">
+        <button class="tbtn" id="btn-mute">Sound: on</button>
+        <button class="tbtn" id="btn-restart">Restart chapter</button>
+        <button class="tbtn" id="btn-title">Title</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="overlay" id="title">
+    <div class="panel">
+      <div class="banner">⚑ ⚑ ⚑</div>
+      <h1>Paper Banner Tactics</h1>
+      <p class="sub">The Ashen Company has folded the valley shut, toll by toll.
+        Lead six paper-banner soldiers across three chapters of grid,
+        forest and river — out-move them, out-range them, seize their castle.</p>
+      <div class="classes" id="classrow"></div>
+      <button class="bigbtn" id="btn-start">Raise the banner</button>
+      <p class="how"><b>Click</b> a blue tile to move, a red enemy to strike —
+        the forecast shows damage, hit chance and counter before you commit.<br>
+        Units act in <b>initiative order</b> (top bar). Forests, peaks and the castle
+        grant defence; villages heal. <b>Arrows/WASD</b> move the cursor,
+        <b>Enter</b> confirms, <b>Space</b> waits, <b>Esc</b> undoes a move.</p>
+    </div>
+  </section>
+
+  <section class="overlay hidden" id="endscreen"><div class="panel" id="endpanel"></div></section>
+  <p id="status" role="status" aria-live="polite"></p>
+</div></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
